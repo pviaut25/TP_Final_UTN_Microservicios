@@ -1,0 +1,19 @@
+**/target/
+**/.idea/
+**/*.iml
+**/.classpath
+**/.project
+**/.settings/
+.DS_Store
+.env
+.env.*
+!.env.example
+# Documentacion anterior y archivos de trabajo
+/PASOS_EJECUCION.md
+/REVISION_SOLID.md
+/REVISION_TECNICA.md
+/CHECKLIST_ENTREGA.md
+/SOLICITUD_REVISION_IA.md
+
+# Configuracion publicada en un repositorio independiente
+/config-repo/

@@ -1,0 +1,23 @@
+spring:
+  application:
+    name: customer-service
+  cloud:
+    config:
+      enabled: false
+    discovery:
+      enabled: false
+  datasource:
+    url: jdbc:h2:mem:testdb
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+eureka:
+  client:
+    enabled: false
+app:
+  jwt:
+    secret: "0123456789abcdef0123456789abcdef-TEST-ONLY"
+    expiration-minutes: 60
+  bootstrap-admin:
+    username: testadmin
+    password: testadminpassword
