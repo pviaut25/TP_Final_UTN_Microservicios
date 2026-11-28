@@ -25,6 +25,11 @@ public class CustomerController {
     public ResponseEntity<CustomerResponseDTO> create(@Valid @RequestBody CustomerRequestDTO request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.create(request));
     }
+    @PreAuthorize("hasRole('ADMIN')")
+    @GetMapping
+    public List<CustomerResponseDTO> findAll() {
+        return service.findAll();
+    }
     @PreAuthorize("@customerAccess.canRead(authentication, #id)")
     @GetMapping("/{id}")
     public CustomerResponseDTO findById(@PathVariable @Positive Long id) { return service.findById(id); }

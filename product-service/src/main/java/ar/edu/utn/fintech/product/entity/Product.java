@@ -15,6 +15,9 @@ public class Product {
     public Product(Long customerId, String name, String type, BigDecimal amount) {
         this.customerId=customerId; this.name=name; this.type=type; this.amount=amount;
     }
+    public void update(String name, String type, BigDecimal amount) {
+        this.name = name; this.type = type; this.amount = amount;
+    }
     public Long getId() { return id; }
     public Long getCustomerId() { return customerId; }
     public String getName() { return name; }

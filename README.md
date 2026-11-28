@@ -31,7 +31,7 @@ MySQL (Docker, puerto del host 3307; contenedor 3306)
 - **Config Server:** obtiene archivos YAML desde el repositorio Git remoto.
 - **Eureka Server:** permite registrar y descubrir `customer-service` y `product-service`.
 - **Customer Service:** crea, consulta y actualiza clientes; autentica usuarios; consulta productos y calcula un resumen por tipo mediante OpenFeign.
-- **Product Service:** crea productos financieros y consulta productos por `customerId`.
+- **Product Service:** crea productos financieros validando que el cliente exista en customer-service mediante Feign (con JWT ADMIN), y consulta productos por `customerId` con control de propietario.
 - **MySQL:** almacena clientes, usuarios y productos en bases separadas.
 
 ## 3. Estructura del repositorio
@@ -72,7 +72,7 @@ Las plantillas YAML se mantienen en un repositorio de configuración independien
 Desde la carpeta raíz, iniciar MySQL:
 
 ```powershell
-docker compose --env-file .env up -d
+docker compose --env-file .env up -d mysql
 docker compose ps
 ```
 
@@ -96,8 +96,8 @@ Verificar `http://localhost:8888/customer-service/default` y el dashboard `http:
 | Customer | GET | `/customers/{id}/products` | Consultar productos a través de OpenFeign |
 | Customer | GET | `/customers/{id}/portfolio-summary` | Resumen de productos por tipo |
 | Customer | POST | `/admin/users` | Administración de usuarios (ADMIN) |
-| Product | POST | `/products` | Crear producto |
-| Product | GET | `/products/customer/{customerId}` | Consultar productos del cliente |
+| Product | POST | `/products` | Crear producto (ADMIN; valida cliente existente mediante Feign) |
+| Product | GET | `/products/customer/{customerId}` | Consultar productos (ADMIN o USER propietario) |
 
 **Nota:** no se implementó `GET /customers` para listar todos los clientes; la consulta disponible es `GET /customers/{id}`. Las rutas protegidas de Customer Service requieren `Authorization: Bearer <TOKEN>`.
 
@@ -170,3 +170,66 @@ La consigna de la Clase 26 solicita un enlace al repositorio Git con los cuatro 
 **Pendiente al redactar este README:** publicar el repositorio principal y solicitar/documentar esa revisión de IA. No presentar esa revisión como completada hasta realizarla.
 
 **Fecha límite indicada por la consigna:** 30 de noviembre de 2026.
+
+## Revisión final UTN / Copilot (noviembre de 2026)
+
+**Requerido para la nota:** `customer-service` y `product-service` REST; registro en Eureka; Feign para consultar productos; Config Server con Git remoto; DTO, mapeadores, manejo de excepciones y documentación.
+
+**Mejoras incorporadas:** protección JWT de product-service; autorización ADMIN/USER por `customerId` con comparación numérica; POST exclusivo ADMIN; verificación de existencia del cliente por Feign antes de guardar un producto; respuestas ProblemDetail 400, 404, 502 y 503 según el error; URLs de Eureka configurables; secreto JWT obligatorio y pruebas adicionales.
+
+**Importante sobre Config Server remoto:** los archivos en `config-repo/` son **copias de referencia** y no sustituyen al repositorio Git remoto. Antes de ejecutar, copiar los cambios de `config-repo/product-service.yml` y las URLs de Eureka al repositorio `utn-fintech-config`, hacer commit y push. El archivo remoto `product-service.yml` debe incluir `app.jwt.secret: ${JWT_SECRET}`. Ambas aplicaciones deben recibir el **mismo** `JWT_SECRET` desde sus variables de entorno.
+
+**Variables de entorno en IntelliJ:** `MYSQL_PASSWORD` en Customer y Product; `JWT_SECRET` en ambos; `ADMIN_PASSWORD` en Customer. Para usar un Eureka distinto del local, configurar `EUREKA_URL` (URL completa terminada en `/eureka/`). Para Docker, configurar las URLs de base de datos según la red. El archivo `.env` contiene secretos y no se distribuye ni se versiona.
+
+**Contrato de creación de producto:** `POST /products` recibe `{ "customerId": 1, "name": "Caja de Ahorro", "type": "SAVINGS", "amount": 25000.00 }`, exige un JWT ADMIN y consulta `GET /customers/1` por Feign. Devuelve 201 si se creó; 400 para payload inválido; 404 si el cliente no existe; 502 si la validación devuelve una respuesta inconsistente o es rechazada por autorización; 503 si customer-service falla.
+
+
+**Pruebas locales recomendadas (PowerShell):** ejecutar `mvn verify` dentro de `customer-service` y `product-service`; levantar Config Server, Eureka, Product y Customer; verificar en Eureka ambos servicios UP; probar login, GET /customers/1/products, POST /products con ADMIN y cliente existente/inexistente; GET /products/customer/1 sin token (401), con ADMIN (200) y con USER del mismo/otro cliente (200/403).
+
+**Límite de verificación:** el funcionamiento end-to-end requiere MySQL, Eureka y el repositorio remoto de configuración. No equivale a las pruebas unitarias de Maven.
+
+## Actualización de productos (ADMIN)
+
+`PUT /products/{id}` reemplaza nombre, tipo y monto; los tres son obligatorios.
+`PATCH /products/{id}` modifica solo campos no nulos; omitir o enviar null conserva el valor.
+El propietario `customerId` es inmutable y no forma parte de estos DTO. Respuestas: 200, 400 (datos inválidos), 401 (sin JWT válido), 403 (sin rol ADMIN), 404 (producto inexistente).
+
+```powershell
+Invoke-RestMethod -Uri 'http://localhost:8082/products/1' -Method PUT -Headers $headers -ContentType 'application/json' -Body (@{name='Caja de Ahorro';type='SAVINGS';amount=25000} | ConvertTo-Json)
+Invoke-RestMethod -Uri 'http://localhost:8082/products/1' -Method PATCH -Headers $headers -ContentType 'application/json' -Body (@{amount=26000} | ConvertTo-Json)
+```
+
+## Docker Compose completo
+
+Antes de iniciar, publicar los YAML de `config-repo/` en el repositorio remoto de configuración (rama main), conservando los secretos como referencias a variables. Copiar `.env.example` a `.env`, completar credenciales reales y URL Git. El usuario MySQL del Compose es `fintech`, coherente con el SQL de inicialización. Detener las aplicaciones IntelliJ para liberar los puertos. No eliminar volúmenes existentes.
+
+```powershell
+docker compose config --quiet
+docker compose up -d --build
+docker compose ps
+docker compose logs -f customer-service product-service
+```
+
+Esperar el registro de ambos servicios en http://localhost:8761 antes de probar Feign. Para volver a IntelliJ: `docker compose down` (sin `-v`), luego `docker compose up -d mysql`.
+
+## Integración continua
+
+GitHub Actions ejecuta Maven verify con Java 21 para los cuatro módulos en cada push y pull request; publica los informes Surefire disponibles. Los tests usan configuración de prueba y no necesitan credenciales reales. El workflow no sustituye la prueba manual de integración. Maven y Docker no fueron ejecutados en el entorno de edición; validar localmente antes de entregar.
+
+## Cobertura de código (JaCoCo)
+
+Los módulos `customer-service` y `product-service` incluyen JaCoCo 0.8.14, compatible con Java 21. Maven instrumenta el código durante los tests y genera informes HTML, XML y CSV en la fase `verify`. Desde la raíz del proyecto, ejecutar en PowerShell:
+
+```powershell
+mvn -f customer-service/pom.xml clean verify
+mvn -f product-service/pom.xml clean verify
+```
+
+Abrir los informes HTML:
+
+```powershell
+Invoke-Item customer-service/target/site/jacoco/index.html
+Invoke-Item product-service/target/site/jacoco/index.html
+```
+
+Los informes muestran cobertura de instrucciones, líneas, ramas, métodos y clases. GitHub Actions publica los artefactos `coverage-customer-service` y `coverage-product-service` cuando existen informes. No se impone un umbral mínimo: la cobertura es informativa y no sustituye las pruebas funcionales ni end-to-end. Los porcentajes reales se conocerán después de ejecutar Maven; no se han medido en esta preparación.

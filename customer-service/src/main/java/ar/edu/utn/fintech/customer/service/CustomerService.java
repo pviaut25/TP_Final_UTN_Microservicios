@@ -44,6 +44,14 @@ public class CustomerService implements CustomerProducts {
         return mapper.toResponse(getCustomer(id));
     }
 
+    @Transactional(readOnly = true)
+    public List<CustomerResponseDTO> findAll() {
+        return repository.findAll()
+                .stream()
+                .map(mapper::toResponse)
+                .toList();
+    }
+
     @Transactional
     public CustomerResponseDTO update(Long id, CustomerRequestDTO request) {
         Customer customer = getCustomer(id);

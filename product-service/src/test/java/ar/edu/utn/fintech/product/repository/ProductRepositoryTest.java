@@ -8,7 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import static org.junit.jupiter.api.Assertions.*;
 
-@SpringBootTest(properties = {"spring.cloud.config.enabled=false", "eureka.client.enabled=false"})
+@SpringBootTest(properties = {"spring.cloud.config.enabled=false", "eureka.client.enabled=false", "app.jwt.secret=clave-exclusiva-para-pruebas-unitarias-2026-no-usar-en-produccion"})
 @Transactional
 class ProductRepositoryTest {
     @Autowired ProductRepository repository;

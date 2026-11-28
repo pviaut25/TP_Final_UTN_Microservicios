@@ -10,9 +10,31 @@ import java.util.List;
 public class ProductService {
     private final ProductRepository repository;
     private final ProductMapping mapper;
-    public ProductService(ProductRepository repository, ProductMapping mapper) { this.repository=repository; this.mapper=mapper; }
+    private final CustomerValidator customerValidator;
+    public ProductService(ProductRepository repository, ProductMapping mapper, CustomerValidator customerValidator) { this.repository=repository; this.mapper=mapper; this.customerValidator=customerValidator; }
     @Transactional
-    public ProductResponseDTO create(ProductRequestDTO request) { return mapper.toResponse(repository.save(mapper.toEntity(request))); }
+    public ProductResponseDTO create(ProductRequestDTO request) {
+        customerValidator.requireExistingCustomer(request.customerId());
+        return mapper.toResponse(repository.save(mapper.toEntity(request)));
+    }
+    @Transactional
+    public ProductResponseDTO update(Long id, ProductUpdateDTO request) {
+        var product = requireProduct(id);
+        product.update(request.name(), request.type(), request.amount());
+        return mapper.toResponse(repository.save(product));
+    }
+    @Transactional
+    public ProductResponseDTO patch(Long id, ProductPatchDTO request) {
+        var product = requireProduct(id);
+        product.update(request.name() == null ? product.getName() : request.name(),
+                request.type() == null ? product.getType() : request.type(),
+                request.amount() == null ? product.getAmount() : request.amount());
+        return mapper.toResponse(repository.save(product));
+    }
+    private ar.edu.utn.fintech.product.entity.Product requireProduct(Long id) {
+        return repository.findById(id).orElseThrow(() ->
+                new ar.edu.utn.fintech.product.exception.ProductNotFoundException(id));
+    }
     @Transactional(readOnly=true)
     public List<ProductResponseDTO> findByCustomer(Long customerId) {
         return repository.findByCustomerId(customerId).stream().map(mapper::toResponse).toList();

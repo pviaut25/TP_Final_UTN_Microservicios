@@ -7,7 +7,7 @@ services:
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Definir MYSQL_ROOT_PASSWORD en .env}
       MYSQL_DATABASE: fintech_customers
-      MYSQL_USER: ${MYSQL_USER:-fintech}
+      MYSQL_USER: fintech
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Definir MYSQL_PASSWORD en .env}
     volumes:
       - mysql_data:/var/lib/mysql
@@ -17,5 +17,67 @@ services:
       interval: 10s
       timeout: 5s
       retries: 15
+  config-server:
+    build:
+      context: .
+      args: {MODULE: config-server}
+    ports: ["8888:8888"]
+    environment:
+      CONFIG_GIT_URI: ${CONFIG_GIT_URI:?Definir repositorio remoto}
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/localhost/8888'"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+  eureka-server:
+    build:
+      context: .
+      args: {MODULE: eureka-server}
+    ports: ["8761:8761"]
+    environment:
+      CONFIG_SERVER_URL: http://config-server:8888
+      EUREKA_URL: http://eureka-server:8761/eureka/
+      EUREKA_INSTANCE_HOSTNAME: eureka-server
+    depends_on:
+      config-server: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/localhost/8761'"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+  customer-service:
+    build:
+      context: .
+      args: {MODULE: customer-service}
+    ports: ["8081:8081"]
+    environment:
+      CONFIG_SERVER_URL: http://config-server:8888
+      EUREKA_URL: http://eureka-server:8761/eureka/
+      EUREKA_INSTANCE_HOSTNAME: customer-service
+      CUSTOMER_DB_URL: jdbc:mysql://mysql:3306/fintech_customers
+      MYSQL_USER: fintech
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Definir MYSQL_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET:?Definir JWT_SECRET}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Definir ADMIN_PASSWORD}
+    depends_on:
+      mysql: {condition: service_healthy}
+      eureka-server: {condition: service_healthy}
+  product-service:
+    build:
+      context: .
+      args: {MODULE: product-service}
+    ports: ["8082:8082"]
+    environment:
+      CONFIG_SERVER_URL: http://config-server:8888
+      EUREKA_URL: http://eureka-server:8761/eureka/
+      EUREKA_INSTANCE_HOSTNAME: product-service
+      PRODUCT_DB_URL: jdbc:mysql://mysql:3306/fintech_products
+      MYSQL_USER: fintech
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Definir MYSQL_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET:?Definir JWT_SECRET}
+    depends_on:
+      mysql: {condition: service_healthy}
+      eureka-server: {condition: service_healthy}
 volumes:
   mysql_data:
